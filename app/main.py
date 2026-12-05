@@ -1,7 +1,8 @@
 import logging
 
-
 from fastapi import FastAPI
+
+from app.core.error_handlers import registrar_handlers
 from app.core.logging_config import setup_logging
 
 setup_logging()
@@ -14,6 +15,8 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+registrar_handlers(app)
 
 
 @app.get("/", tags=["Raiz"])
