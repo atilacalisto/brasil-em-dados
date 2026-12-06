@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from pymongo.errors import ServerSelectionTimeoutError, ConnectionFailure
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,14 @@ async def tratar_validacao(request: Request, exc: RequestValidationError):
     return resposta_erro(422, "Dados de entrada inválidos.", erros)
 
 
+async def tratar_erro_conexao_db(request: Request, exc: Exception):
+    logger.error("Falha de conexão com o MongoDB na rota %s: %s", request.url.path, str(exc))
+    return resposta_erro(
+        status_code=503,
+        mensagem="Serviço indisponível: não foi possível comunicar com o banco de dados. Tente novamente mais tarde."
+    )
+
+
 async def tratar_erro_inesperado(request: Request, exc: Exception):
     logger.exception("Erro inesperado em %s", request.url.path)
     return resposta_erro(500, "Erro interno do servidor.")
@@ -37,4 +46,6 @@ async def tratar_erro_inesperado(request: Request, exc: Exception):
 def registrar_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, tratar_http_exception)
     app.add_exception_handler(RequestValidationError, tratar_validacao)
+    app.add_exception_handler(ServerSelectionTimeoutError, tratar_erro_conexao_db)
+    app.add_exception_handler(ConnectionFailure, tratar_erro_conexao_db)
     app.add_exception_handler(Exception, tratar_erro_inesperado)
