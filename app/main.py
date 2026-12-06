@@ -1,12 +1,21 @@
 import logging
-
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.core.error_handlers import registrar_handlers
 from app.core.logging_config import setup_logging
+from app.core.database import connect_to_mongo, close_mongo_connection
 
 setup_logging()
 logger = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    connect_to_mongo()
+    
+    yield
+    
+    close_mongo_connection()
 
 app = FastAPI(
     title="Brasil em Dados",
