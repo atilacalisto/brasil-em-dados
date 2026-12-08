@@ -2,7 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from app.core.database import get_database
 from app.core.dependencias import ParametrosPaginacao
-from app.core.validadores import sanitizar_regex, validar_codigo_municipio
+from app.core.validadores import sanitizar_regex, validar_codigo_municipio, validar_intervalo_anos
 from app.models.idhm import IdhmCreate, IdhmResponse, idhmUpdate
 from app.services.idhm_service import IdhmService
 
@@ -15,9 +15,12 @@ def listar_idhm(
     pag: ParametrosPaginacao = Depends(),
     municipio_id: Optional[str] = Query(None, description="Código IBGE do município (7 dígitos)."),
     ano: Optional[int] = Query(None, ge=1991, le=2100, description="Ano de referência."),
+    ano_inicio: Optional[int] = Query(None, description="Ano inicial do filtro."),
+    ano_fim: Optional[int] = Query(None, description="Ano final do filtro."),
     classificacao: Optional[str] = Query(None, description="Faixa de desenvolvimento (ex: Médio, Alto)."),
 ):
     codigo = validar_codigo_municipio(municipio_id) if municipio_id is not None else None
+    ano_inicio, ano_fim = validar_intervalo_anos(ano_inicio, ano_fim)
     faixa = sanitizar_regex(classificacao) if classificacao is not None else None
     service = IdhmService(db)
     return service.listar(
@@ -27,6 +30,8 @@ def listar_idhm(
         pag.sort_direcao,
         codigo,
         ano,
+        ano_inicio,
+        ano_fim,
         faixa,
     )
 

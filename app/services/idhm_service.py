@@ -2,7 +2,7 @@ from bson import ObjectId
 from fastapi import HTTPException
 from pymongo.database import Database
 from app.core.utils import serializar_documento, serializar_lista_documentos
-from app.core.validadores import sanitizar_regex, validar_codigo_municipio
+from app.core.validadores import validar_codigo_municipio
 from app.models.idhm import IdhmCreate, idhmUpdate
 
 
@@ -19,16 +19,26 @@ class IdhmService:
         sort_direcao: int = 1,
         municipio_id: str | None = None,
         ano: int | None = None,
+        ano_inicio: int | None = None,
+        ano_fim: int | None = None,
         classificacao: str | None = None,
     ):
         filtro = {}
         if municipio_id is not None:
             filtro["municipio_id"] = validar_codigo_municipio(municipio_id)
+
+        filtro_ano = {}
         if ano is not None:
-            filtro["ano"] = ano
+            filtro_ano["$eq"] = ano
+        if ano_inicio is not None:
+            filtro_ano["$gte"] = ano_inicio
+        if ano_fim is not None:
+            filtro_ano["$lte"] = ano_fim
+        if filtro_ano:
+            filtro["ano"] = ano if len(filtro_ano) == 1 and "$eq" in filtro_ano else filtro_ano
+
         if classificacao is not None:
-            termo = sanitizar_regex(classificacao)
-            filtro["classificacao"] = {"$regex": termo, "$options": "i"}
+            filtro["classificacao"] = {"$regex": classificacao, "$options": "i"}
 
         cursor = self.collection.find(filtro).skip(skip).limit(limit)
         if sort_campo:
