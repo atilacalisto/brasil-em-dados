@@ -11,20 +11,23 @@ from app.routes.populacao_router import router as populacao_router
 setup_logging()
 logger = logging.getLogger(__name__)
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    logger.info("Iniciando conexão com o MongoDB...")
     connect_to_mongo()
-    
     yield
-    
+    logger.info("Encerrando conexão com o MongoDB...")
     close_mongo_connection()
+
 
 app = FastAPI(
     title="Brasil em Dados",
-    description="API RESTful para explorar dados abertos do IBGE: localidades, população e PIB dos municípios.",
+    description="API RESTful para explorar dados abertos do IBGE: localidades, população, PIB e IDHM dos municípios.",
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 registrar_handlers(app)
@@ -32,6 +35,11 @@ registrar_handlers(app)
 app.include_router(estado_router)
 app.include_router(populacao_router)
 
+
 @app.get("/", tags=["Raiz"])
 def raiz():
-    return {"mensagem": "API Brasil em Dados no ar", "docs": "/docs", "redoc": "/redoc"}
+    return {
+        "mensagem": "API Brasil em Dados no ar",
+        "docs": "/docs",
+        "redoc": "/redoc",
+    }
