@@ -10,7 +10,6 @@ router = APIRouter(prefix="/health", tags=["Saúde da API"])
 
 @router.get("", summary="Verifica o status da API e da conexão com o MongoDB")
 def verificar_saude():
-    """Retorna o estado operacional da aplicação e testa o ping no banco de dados."""
     if db_instance.client is None:
         logger.warning("Verificação de saúde falhou: cliente MongoDB não inicializado.")
         raise HTTPException(
