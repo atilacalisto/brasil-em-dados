@@ -8,6 +8,20 @@ from app.services.municipio_service import MunicipioService
 
 router = APIRouter(prefix="/municipios", tags=["Municípios"])
 
+
+@router.get("/", response_model=list[MunicipioResponse])
+def listar_municipios(uf_id: str | None = Query(default=None, description="Código da UF (ex.: '23')"),nome: str | None = Query(default=None, description="Nome ou parte do nome do município"),paginacao: ParametrosPaginacao = Depends(),db: Database = Depends(get_database)):
+    service = MunicipioService(db)
+    return service.listar(
+        skip=paginacao.skip,
+        limit=paginacao.limit,
+        sort_campo=paginacao.sort_campo,
+        sort_direcao=paginacao.sort_direcao,
+        uf_id=uf_id,
+        nome=nome,
+    )
+
+
 @router.get("/{codigo_ibge}", response_model=MunicipioResponse)
 def obter_municipio(codigo_ibge: str,db: Database = Depends(get_database)):
     service = MunicipioService(db)
@@ -18,3 +32,15 @@ def obter_municipio(codigo_ibge: str,db: Database = Depends(get_database)):
 def criar_municipio(municipio: MunicipioCreate,db: Database = Depends(get_database)):
     service = MunicipioService(db)
     return service.criar(municipio)
+
+
+@router.put("/{codigo_ibge}", response_model=MunicipioResponse)
+def atualizar_municipio(codigo_ibge: str,municipio: MunicipioUpdate,db: Database = Depends(get_database)):
+    service = MunicipioService(db)
+    return service.atualizar(codigo_ibge, municipio)
+
+
+@router.delete("/{codigo_ibge}")
+def deletar_municipio(codigo_ibge: str,db: Database = Depends(get_database)):
+    service = MunicipioService(db)
+    return service.deletar(codigo_ibge)
