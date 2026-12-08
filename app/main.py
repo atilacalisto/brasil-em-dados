@@ -5,6 +5,8 @@ from fastapi import FastAPI
 from app.core.error_handlers import registrar_handlers
 from app.core.logging_config import setup_logging
 from app.core.database import connect_to_mongo, close_mongo_connection
+from app.routes.estado_router import router as estado_router
+from app.routes.populacao_router import router as populacao_router
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -27,6 +29,8 @@ app = FastAPI(
 
 registrar_handlers(app)
 
+app.include_router(estado_router)
+app.include_router(populacao_router)
 
 @app.get("/", tags=["Raiz"])
 def raiz():
