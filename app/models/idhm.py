@@ -20,7 +20,8 @@ class IdhmCreate(IdhmBase):
     pass
 
 
-class IdhmUpdate(BaseModel):
+
+class idhmUpdate(BaseModel):
     idhm_geral: Optional[float] = Field(None, ge=0, le=1)
     idhm_renda: Optional[float] = Field(None, ge=0, le=1)
     idhm_longevidade: Optional[float] = Field(None, ge=0, le=1)
@@ -28,6 +29,7 @@ class IdhmUpdate(BaseModel):
     fonte: Optional[str] = None
     classificacao: Optional[str] = None
     metodologia: Optional[str] = None
+
 
 
 class IdhmResponse(IdhmBase):
