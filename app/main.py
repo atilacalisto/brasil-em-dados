@@ -7,6 +7,9 @@ from app.core.logging_config import setup_logging
 from app.core.database import connect_to_mongo, close_mongo_connection
 from app.core.middleware import registrar_tempo_requisicao
 from app.routes.estado_router import router as estado_router
+from app.routes.idhm_router import router as idhm_router
+from app.routes.municipio_router import router as municipio_router
+from app.routes.pib_router import router as pib_router
 from app.routes.populacao_router import router as populacao_router
 from app.routes.saude_router import router as saude_router
 
@@ -36,7 +39,10 @@ app.middleware("http")(registrar_tempo_requisicao)
 registrar_handlers(app)
 
 app.include_router(estado_router)
+app.include_router(idhm_router)
+app.include_router(municipio_router)
 app.include_router(populacao_router)
+app.include_router(pib_router)
 app.include_router(saude_router)
 
 
