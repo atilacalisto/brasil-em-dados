@@ -6,7 +6,7 @@ logger = logging.getLogger(__name__)
 
 
 async def registrar_tempo_requisicao(request: Request, call_next):
-    """Middleware que registra método, rota, status e latência (ms) de cada requisição."""
+
     inicio = time.perf_counter()
     resposta = await call_next(request)
     duracao_ms = (time.perf_counter() - inicio) * 1000
