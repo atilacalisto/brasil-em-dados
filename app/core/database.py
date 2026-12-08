@@ -12,10 +12,8 @@ class Database:
 db_instance = Database()
 
 def connect_to_mongo():
-    """Inicializa a conexão com o MongoDB e cria os índices."""
     try:
         db_instance.client = MongoClient(settings.mongo_uri, serverSelectionTimeoutMS=3000)
-        
         db_instance.client.admin.command('ping')
         db_instance.db = db_instance.client[settings.mongo_db_name]
         
@@ -27,18 +25,21 @@ def connect_to_mongo():
         logger.error(f"Falha crítica ao conectar no MongoDB: {e}")
 
 def close_mongo_connection():
-    """Fecha a conexão quando a API for encerrada."""
     if db_instance.client:
         db_instance.client.close()
         logger.info("Conexão com o MongoDB encerrada.")
 
 def get_database():
-    """Dependência (Dependency Injection) para ser usada nas rotas."""
+    if db_instance.db is None:
+        connect_to_mongo()
+        
+    if db_instance.db is None:
+        raise ConnectionFailure("Não foi possível conectar ao banco de dados.")
+        
     return db_instance.db
 
 def criar_indices():
-    """RNF02: Cria índices para otimizar as consultas."""
-    db = get_database()
+    db = db_instance.db
     if db is None:
         return
         

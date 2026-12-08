@@ -25,4 +25,5 @@ class PopulacaoUpdate(BaseModel):
 
 
 class PopulacaoResponse(PopulacaoBase):
-    id: str
+    id: str = Field(..., alias="_id")
+    model_config = {"populate_by_name": True}
