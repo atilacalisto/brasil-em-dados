@@ -33,3 +33,4 @@ class MunicipioUpdate(BaseModel):
 
 class MunicipioResponse(MunicipioBase):
     codigo_ibge: str
+    populacao: Optional[int] = None
