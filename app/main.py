@@ -7,6 +7,7 @@ from app.core.logging_config import setup_logging
 from app.core.database import connect_to_mongo, close_mongo_connection
 from app.routes.estado_router import router as estado_router
 from app.routes.populacao_router import router as populacao_router
+from app.routes.saude_router import router as saude_router
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ registrar_handlers(app)
 
 app.include_router(estado_router)
 app.include_router(populacao_router)
+app.include_router(saude_router)
 
 
 @app.get("/", tags=["Raiz"])
