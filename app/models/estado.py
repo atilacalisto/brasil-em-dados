@@ -31,4 +31,5 @@ class EstadoUpdate(BaseModel):
 
 
 class EstadoResponse(EstadoBase):
-    id: str
+    id: str = Field(..., alias="_id")
+    model_config = {"populate_by_name": True}
