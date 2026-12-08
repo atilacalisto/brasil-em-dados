@@ -1,7 +1,7 @@
 import logging
 from pymongo import MongoClient, ASCENDING
 from pymongo.database import Database as MongoDatabase
-from pymongo.errors import PyMongoError
+from pymongo.errors import PyMongoError, ConnectionFailure
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -16,7 +16,6 @@ db_instance = Database()
 
 
 def connect_to_mongo():
-    """Inicializa a conexão com o MongoDB e cria os índices."""
     try:
         client = MongoClient(settings.mongo_uri, serverSelectionTimeoutMS=3000)
         client.admin.command("ping")
@@ -43,15 +42,18 @@ def close_mongo_connection():
         db_instance.db = None
         logger.info("Conexão com o MongoDB encerrada.")
 
-
-def get_database() -> MongoDatabase | None:
+def get_database() -> MongoDatabase:
     """Dependência (Dependency Injection) para ser usada nas rotas."""
+    if db_instance.db is None:
+        connect_to_mongo()
+        
+    if db_instance.db is None:
+        raise ConnectionFailure("Não foi possível conectar ao banco de dados.")
+        
     return db_instance.db
 
-
 def criar_indices():
-    """RNF02: Cria índices para otimizar as consultas."""
-    db = get_database()
+    db = db_instance.db
     if db is None:
         return
 
