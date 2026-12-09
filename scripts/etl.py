@@ -75,6 +75,68 @@ def extrair_populacao():
                     })
     return populacao_docs
 
+
+def _converter_float(valor, padrao=None):
+    if valor is None or str(valor).strip() in {"", "-", "...", "X", "None", "null", "NA", ""}:
+        return padrao
+    try:
+        return float(str(valor).replace(",", "."))
+    except ValueError:
+        return padrao
+
+
+
+def extrair_pib_api(populacao_por_mun_ano=None):
+    logger.info("Buscando PIB municipal diretamente na API do IBGE...")
+    url = "https://servicodados.ibge.gov.br/api/v3/agregados/5938/periodos/-1/variaveis/37?localidades=N6[all]"
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    dados = response.json()
+
+    documentos = []
+    for bloco in dados:
+        for resultado in bloco.get("resultados", []):
+            for serie in resultado.get("series", []):
+                municipio_id = str(serie.get("localidade", {}).get("id", "")).strip()
+                if len(municipio_id) != 7 or not municipio_id.isdigit():
+                    continue
+
+                for ano_str, valor in serie.get("serie", {}).items():
+                    try:
+                        ano = int(ano_str)
+                    except ValueError:
+                        continue
+
+                    pib_total = _converter_float(valor, padrao=0.0)
+                    pib_per_capita = None
+                    if populacao_por_mun_ano:
+                        pop = populacao_por_mun_ano.get((municipio_id, ano))
+                        if pop and pop > 0:
+                            pib_per_capita = round(pib_total / pop, 2)
+
+                    documentos.append({
+                        "municipio_id": municipio_id,
+                        "ano": ano,
+                        "pib_total": pib_total,
+                        "pib_per_capita": pib_per_capita,
+                        "va_agropecuaria": None,
+                        "va_industria": None,
+                        "va_servicos": None,
+                        "va_administracao_publica": None,
+                        "impostos": None,
+                    })
+
+    return documentos
+
+
+def _converter_float(valor, padrao=None):
+    if valor is None or str(valor).strip() in {"", "-", "...", "X", "None", "null", "NA"}:
+        return padrao
+    try:
+        return float(str(valor).replace(",", "."))
+    except ValueError:
+        return padrao
+
 def executar_etl():
     connect_to_mongo()
     db = get_database()
@@ -108,6 +170,18 @@ def executar_etl():
         logger.info(f"{len(populacao)} registros de população inseridos.")
 
     logger.info("ETL concluído com sucesso!")
+
+    pop_map = {(doc["municipio_id"], doc["ano"]): doc["populacao_estimada"] for doc in populacao}
+    pib_docs = extrair_pib_api(populacao_por_mun_ano=pop_map)
+    
+    if pib_docs:
+        lote_tamanho = 5000
+        for i in range(0, len(pib_docs), lote_tamanho):
+            db.pib.insert_many(pib_docs[i:i+lote_tamanho])
+        logger.info(f"{len(pib_docs)} registros de PIB inseridos.")
+
+    logger.info("ETL concluído com sucesso!")
+    
 
 if __name__ == "__main__":
     executar_etl()
