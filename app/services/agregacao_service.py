@@ -11,6 +11,14 @@ class AgregacaoService:
 
     def top_municipios_populosos(self, limite: int = 10):
         pipeline = [
+            {"$sort": {"ano": -1}},
+            {
+                "$group": {
+                    "_id": "$municipio_id",
+                    "doc_mais_recente": {"$first": "$$ROOT"}
+                }
+            },
+            {"$replaceRoot": {"newRoot": "$doc_mais_recente"}},
             {"$sort": {"populacao_estimada": -1}},
             {"$limit": limite},
             {
