@@ -4,6 +4,10 @@ from app.core.database import get_database
 from app.core.validadores import validar_codigo_municipio
 from app.services.agregacao_service import AgregacaoService
 from app.services.grafico_service import GraficoService
+from typing import Optional
+from pymongo.database import Database
+from app.core.dependencias import ParametrosPaginacao
+
 
 router = APIRouter(prefix="/agregacoes", tags=["Agregações"])
 
@@ -39,3 +43,20 @@ def gerar_grafico(codigo_ibge: str, db = Depends(get_database)):
         raise HTTPException(status_code=404, detail="Sem dados populacionais para este município.")
     
     return StreamingResponse(imagem, media_type="image/png")
+
+@router.get("/media-pib-por-estado")
+def media_pib_por_estado(
+    db: Database = Depends(get_database),
+    pag: ParametrosPaginacao = Depends(),
+    ano: Optional[int] = Query(None, description="Ano específico de referência."),
+    ano_inicio: Optional[int] = Query(None, description="Ano inicial do filtro."),
+    ano_fim: Optional[int] = Query(None, description="Ano final do filtro."),
+):
+    service = AgregacaoService(db)
+    return service.media_pib_por_estado(
+        ano=ano,
+        ano_inicio=ano_inicio,
+        ano_fim=ano_fim,
+        skip=pag.skip,
+        limit=pag.limit,
+    )
