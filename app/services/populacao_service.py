@@ -29,16 +29,47 @@ class PopulacaoService:
         municipio_id: Optional[str] = None,
         ano_inicio: Optional[int] = None,
         ano_fim: Optional[int] = None,
+        pop_min: Optional[int] = None,
+        pop_max: Optional[int] = None,
+        ano_ignorado: Optional[int] = None,
+        ano_ou_1: Optional[int] = None,
+        ano_ou_2: Optional[int] = None,
     ):
-        filtro: dict = {}
+        filtros_and = []
+        
         if municipio_id:
-            filtro["municipio_id"] = municipio_id
+            filtros_and.append({"municipio_id": municipio_id})
+            
         if ano_inicio is not None or ano_fim is not None:
-            filtro["ano"] = {}
+            filtro_ano = {}
             if ano_inicio is not None:
-                filtro["ano"]["$gte"] = ano_inicio
+                filtro_ano["$gte"] = ano_inicio
             if ano_fim is not None:
-                filtro["ano"]["$lte"] = ano_fim
+                filtro_ano["$lte"] = ano_fim
+            filtros_and.append({"ano": filtro_ano})
+
+        if pop_min is not None or pop_max is not None:
+            filtro_pop = {}
+            if pop_min is not None:
+                filtro_pop["$gt"] = pop_min
+            if pop_max is not None:
+                filtro_pop["$lt"] = pop_max
+            filtros_and.append({"populacao_estimada": filtro_pop})
+
+        if ano_ignorado is not None:
+            filtros_and.append({"ano": {"$ne": ano_ignorado}})
+
+        if ano_ou_1 is not None and ano_ou_2 is not None:
+            filtros_and.append({
+                "$or": [
+                    {"ano": ano_ou_1},
+                    {"ano": ano_ou_2}
+                ]
+            })
+
+        filtro = {}
+        if filtros_and:
+            filtro = {"$and": filtros_and}
 
         cursor = self.collection.find(filtro).skip(skip).limit(limit)
         if sort_campo:
@@ -88,3 +119,14 @@ class PopulacaoService:
         if resultado.deleted_count == 0:
             raise HTTPException(status_code=404, detail="Registro não encontrado.")
         return {"mensagem": "Registro deletado com sucesso."}
+
+    def deletar_muitos(self, ano: int):
+        resultado = self.collection.delete_many({"ano": ano})
+        return {"mensagem": f"{resultado.deleted_count} registros do ano {ano} deletados com sucesso."}
+
+    def atualizar_muitos(self, ano: int, nova_fonte: str):
+        resultado = self.collection.update_many(
+            {"ano": ano}, 
+            {"$set": {"fonte": nova_fonte}}
+        )
+        return {"mensagem": f"{resultado.modified_count} registros do ano {ano} atualizados."}
