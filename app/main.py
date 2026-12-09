@@ -12,6 +12,7 @@ from app.routes.municipio_router import router as municipio_router
 from app.routes.pib_router import router as pib_router
 from app.routes.populacao_router import router as populacao_router
 from app.routes.saude_router import router as saude_router
+from app.routes.agregacao_router import router as agregacao_router
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ app.include_router(municipio_router)
 app.include_router(populacao_router)
 app.include_router(pib_router)
 app.include_router(saude_router)
-
+app.include_router(agregacao_router)
 
 @app.get("/", tags=["Raiz"])
 def raiz():
