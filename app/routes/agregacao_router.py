@@ -60,3 +60,17 @@ def media_pib_por_estado(
         skip=pag.skip,
         limit=pag.limit,
     )
+
+@router.get("/municipio-completo/{codigo_ibge}")
+def get_municipio_completo(
+    codigo_ibge: str,
+    db = Depends(get_database)
+):
+    codigo_ibge = validar_codigo_municipio(codigo_ibge)
+    service = AgregacaoService(db)
+    resultado = service.municipio_completo(codigo_ibge)
+    
+    if not resultado:
+        raise HTTPException(status_code=404, detail="Município não encontrado.")
+        
+    return resultado

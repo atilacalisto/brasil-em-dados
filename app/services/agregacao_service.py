@@ -1,6 +1,8 @@
 from pymongo.database import Database
 from fastapi import HTTPException
 from app.core.validadores import validar_ano, validar_codigo_municipio, validar_intervalo_anos
+from bson import ObjectId
+from app.core.utils import serializar_documento
 
 class AgregacaoService:
     def __init__(self, db: Database):
@@ -140,3 +142,62 @@ class AgregacaoService:
         ])
 
         return list(self.pib.aggregate(pipeline))
+
+    def municipio_completo(self, codigo_ibge: str) -> dict | None:
+        codigo = validar_codigo_municipio(codigo_ibge)
+        pipeline = [
+            {"$match": {"_id": codigo}},
+            {
+                "$lookup": {
+                    "from": "estados",
+                    "localField": "uf_id",
+                    "foreignField": "codigo_uf",
+                    "as": "estado",
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "populacao",
+                    "localField": "_id",
+                    "foreignField": "municipio_id",
+                    "as": "populacao",
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "pib",
+                    "localField": "_id",
+                    "foreignField": "municipio_id",
+                    "as": "pib",
+                }
+            },
+            {
+                "$lookup": {
+                    "from": "idhm",
+                    "localField": "_id",
+                    "foreignField": "municipio_id",
+                    "as": "idhm",
+                }
+            },
+            {
+                "$project": {
+                    "_id": 1,
+                    "codigo_ibge": 1,
+                    "nome": 1,
+                    "uf_id": 1,
+                    "mesorregiao": 1,
+                    "microrregiao": 1,
+                    "regiao_imediata": 1,
+                    "regiao_intermediaria": 1,
+                    "area_km2": 1,
+                    "latitude": 1,
+                    "longitude": 1,
+                    "estado": {"$arrayElemAt": ["$estado", 0]},
+                    "populacao": 1,
+                    "pib": 1,
+                    "idhm": 1,
+                }
+            },
+        ]
+        resultado = list(self.db.municipios.aggregate(pipeline))
+        return serializar_documento(resultado[0]) if resultado else None
