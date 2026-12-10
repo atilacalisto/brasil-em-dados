@@ -5,6 +5,7 @@ from app.core.database import connect_to_mongo, get_database
 import urllib.parse
 from app.core.utils import converter_float
 from scripts.etl_pib import extrair_pib_api
+from scripts.etl_idhm import extrair_idhm
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -88,84 +89,6 @@ def extrair_populacao(periodos: str = "-14"):
     return populacao_docs
 
 
-def classificar_idhm(valor):
-    if valor is None:
-        return None
-    if valor >= 0.800:
-        return "Muito alto"
-    if valor >= 0.700:
-        return "Alto"
-    if valor >= 0.600:
-        return "Médio"
-    if valor >= 0.500:
-        return "Baixo"
-    return "Muito baixo"
-
-
-def extrair_idhm(codigos_municipios_validos=None):
-    logger.info("Consultando série de IDHM via API OData")
-    filtro = urllib.parse.quote("NIVNOME eq 'Municípios'")
-    series = ["ADH_IDHM", "IDHM"]
-    itens = []
-
-    for serie in series:
-        url = f"https://www.ipeadata.gov.br/api/odata4/ValoresSerie(SERCODIGO='{serie}')?$filter={filtro}"
-        response = requests.get(url, timeout=60)
-        if response.ok:
-            itens = response.json().get("value", [])
-            if itens:
-                break
-
-    mapa_6 = {}
-    if codigos_municipios_validos:
-        for cod in codigos_municipios_validos:
-            if len(cod) == 7:
-                mapa_6.setdefault(cod[:6], []).append(cod)
-
-    agrupado = {}
-    for item in itens:
-        if not isinstance(item, dict):
-            continue
-
-        digitos = "".join(ch for ch in str(item.get("TERCODIGO") or "").strip() if ch.isdigit())
-        alvos = []
-        if len(digitos) == 7:
-            if codigos_municipios_validos is None or digitos in codigos_municipios_validos:
-                alvos = [digitos]
-        elif len(digitos) == 6 and digitos in mapa_6:
-            alvos = mapa_6[digitos]
-
-        if not alvos:
-            continue
-
-        ano_texto = "".join(ch for ch in str(item.get("VALDATA") or "").strip()[:10] if ch.isdigit())
-        if len(ano_texto) < 4:
-            continue
-        ano = int(ano_texto[:4])
-
-        valor = converter_float(item.get("VALVALOR"), padrao=None)
-        if valor is None:
-            continue
-        if 1.0 < valor <= 100.0:
-            valor = valor / 100.0
-        if not (0.0 <= valor <= 1.0):
-            continue
-
-        for municipio_id in alvos:
-            agrupado[(municipio_id, ano)] = {
-                "municipio_id": municipio_id,
-                "ano": ano,
-                "idhm_geral": round(valor, 3),
-                "idhm_renda": None,
-                "idhm_longevidade": None,
-                "idhm_educacao": None,
-                "fonte": "Atlas do Desenvolvimento Humano / Ipeadata OData v4",
-                "classificacao": classificar_idhm(valor),
-                "metodologia": "Média geométrica das dimensões renda, longevidade e educação",
-            }
-
-    return list(agrupado.values())
-
 def executar_etl():
     connect_to_mongo()
     db = get_database()
@@ -215,6 +138,9 @@ def executar_etl():
         for i in range(0, len(idhm_docs), lote_tamanho):
             db.idhm.insert_many(idhm_docs[i:i+lote_tamanho])
         logger.info(f"{len(idhm_docs)} registros de IDHM inseridos.")
+
+    if not pib_docs or not idhm_docs:
+        raise RuntimeError("Extração de PIB ou IDHM vazia: abortando antes de apagar dados.")
 
     logger.info("ETL concluído com sucesso!")
 
