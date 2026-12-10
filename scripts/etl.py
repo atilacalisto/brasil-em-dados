@@ -3,6 +3,8 @@ import logging
 from datetime import datetime
 from app.core.database import connect_to_mongo, get_database
 import urllib.parse
+from app.core.utils import converter_float
+from scripts.etl_pib import extrair_pib_api
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -51,82 +53,40 @@ def extrair_estados_e_municipios():
             
     return estados_docs, municipios_docs
 
-def extrair_populacao():
+
+def extrair_populacao(periodos: str = "-14"):
     logger.info("Extraindo estimativas populacionais do IBGE...")
-    url = "https://servicodados.ibge.gov.br/api/v3/agregados/6579/periodos/-1/variaveis/9324?localidades=N6[all]"
-    response = requests.get(url)
+    url = (
+        f"https://servicodados.ibge.gov.br/api/v3/agregados/6579/periodos/{periodos}"
+        "/variaveis/9324?localidades=N6[all]"
+    )
+    response = requests.get(url, timeout=60)
     response.raise_for_status()
     dados_brutos = response.json()
-    
+
     populacao_docs = []
-    
-    for resultado in dados_brutos[0]["resultados"]:
-        for serie in resultado["series"]:
-            municipio_id = str(serie["localidade"]["id"])
-            for ano, valor in serie["serie"].items():
-                if valor not in ["-", "..."]:
-                    populacao_docs.append({
-                        "municipio_id": municipio_id,
-                        "ano": int(ano),
-                        "populacao_estimada": int(valor),
-                        "populacao_censo": None,
-                        "fonte": "IBGE — Estimativas",
-                        "data_referencia": datetime(int(ano), 7, 1),
-                        "taxa_crescimento": None
-                    })
-    return populacao_docs
-
-
-def converter_float(valor, padrao=None):
-    if valor is None or str(valor).strip() in {"", "-", "...", "X", "None", "null", "NA", ""}:
-        return padrao
-    try:
-        return float(str(valor).replace(",", "."))
-    except ValueError:
-        return padrao
-
-
-def extrair_pib_api(populacao_por_mun_ano=None):
-    logger.info("Buscando PIB municipal na API do IBGE...")
-    url = "https://servicodados.ibge.gov.br/api/v3/agregados/5938/periodos/-1/variaveis/37?localidades=N6[all]"
-    response = requests.get(url, timeout=30)
-    response.raise_for_status()
-    dados = response.json()
-
-    documentos = []
-    for bloco in dados:
+    for bloco in dados_brutos:
         for resultado in bloco.get("resultados", []):
             for serie in resultado.get("series", []):
                 municipio_id = str(serie.get("localidade", {}).get("id", "")).strip()
                 if len(municipio_id) != 7 or not municipio_id.isdigit():
                     continue
-
                 for ano_str, valor in serie.get("serie", {}).items():
-                    try:
-                        ano = int(ano_str)
-                    except ValueError:
+                    numero = converter_float(valor, padrao=None)
+                    if numero is None or numero < 0:
                         continue
-
-                    pib_total = converter_float(valor, padrao=0.0)
-                    pib_per_capita = None
-                    if populacao_por_mun_ano:
-                        pop = populacao_por_mun_ano.get((municipio_id, ano))
-                        if pop and pop > 0:
-                            pib_per_capita = round(pib_total / pop, 2)
-
-                    documentos.append({
+                    ano = int(ano_str)
+                    populacao_docs.append({
                         "municipio_id": municipio_id,
                         "ano": ano,
-                        "pib_total": pib_total,
-                        "pib_per_capita": pib_per_capita,
-                        "va_agropecuaria": None,
-                        "va_industria": None,
-                        "va_servicos": None,
-                        "va_administracao_publica": None,
-                        "impostos": None,
+                        "populacao_estimada": int(numero),
+                        "populacao_censo": None,
+                        "fonte": "IBGE — Estimativas",
+                        "data_referencia": datetime(ano, 7, 1),
+                        "taxa_crescimento": None,
                     })
+    return populacao_docs
 
-    return documentos
 
 def classificar_idhm(valor):
     if valor is None:
@@ -221,7 +181,6 @@ def executar_etl():
     codigos_validos = {doc["_id"] for doc in municipios}
     idhm_docs = extrair_idhm(codigos_municipios_validos=codigos_validos)
 
-    
     logger.info("Limpando coleções antigas para evitar duplicatas...")
     db.estados.drop()
     db.municipios.drop()
@@ -257,7 +216,6 @@ def executar_etl():
             db.idhm.insert_many(idhm_docs[i:i+lote_tamanho])
         logger.info(f"{len(idhm_docs)} registros de IDHM inseridos.")
 
-    
     logger.info("ETL concluído com sucesso!")
 
 
