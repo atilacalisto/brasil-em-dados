@@ -47,18 +47,21 @@ def gerar_grafico(codigo_ibge: str, db = Depends(get_database)):
 @router.get("/media-pib-por-estado")
 def media_pib_por_estado(
     db: Database = Depends(get_database),
-    pag: ParametrosPaginacao = Depends(),
     ano: Optional[int] = Query(None, description="Ano específico de referência."),
     ano_inicio: Optional[int] = Query(None, description="Ano inicial do filtro."),
     ano_fim: Optional[int] = Query(None, description="Ano final do filtro."),
+    skip: int = Query(default=0, ge=0, description="Quantidade de registros a pular."),
+    limit: int = Query(default=27, ge=1, le=100, description="Quantidade de estados."),
 ):
+   
+
     service = AgregacaoService(db)
     return service.media_pib_por_estado(
         ano=ano,
         ano_inicio=ano_inicio,
         ano_fim=ano_fim,
-        skip=pag.skip,
-        limit=pag.limit,
+        skip=skip,
+        limit=limit,
     )
 
 @router.get("/pib-top-municipios")
