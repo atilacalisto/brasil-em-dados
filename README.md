@@ -4,7 +4,7 @@ API RESTful para explorar dados abertos do Brasil: estados, municípios, popula�
 
 Trabalho Prático 3 (Construção de API com Dados Abertos) da disciplina QXD0099 - Desenvolvimento de Software para Persistência, Universidade Federal do Ceará, Campus Quixadá. Professor: Francisco Victor da Silva Pinheiro.
 
-Equipe: Agenor, Atila e Pedro.
+Equipe: Agenor Moraes Holanda Filho, Atila Pereira Calisto e Pedro Virgínio Maciel Alcântara Mendonça.
 
 ## Funcionalidades
 
