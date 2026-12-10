@@ -54,6 +54,91 @@ def extrair_estados_e_municipios():
             
     return estados_docs, municipios_docs
 
+def atualizar_totais_estados(db):
+    logger.info("Calculando totais agregados de estados a partir das coleções carregadas...")
+
+    contagem_mun = {
+        doc["_id"]: doc["total"]
+        for doc in db.municipios.aggregate([
+            {"$group": {"_id": "$uf_id", "total": {"$sum": 1}}}
+        ])
+    }
+
+    pop_recente_mun = {
+        doc["_id"]: doc["pop"]
+        for doc in db.populacao.aggregate([
+            {"$sort": {"ano": -1}},
+            {
+                "$group": {
+                    "_id": "$municipio_id",
+                    "pop": {"$first": "$populacao_estimada"},
+                }
+            },
+        ])
+    }
+
+    ultimo_pib = db.pib.find_one(sort=[("ano", -1)])
+    pib_por_mun = {}
+    if ultimo_pib:
+        ano_pib = ultimo_pib["ano"]
+        pib_por_mun = {
+            doc["_id"]: doc["pib"]
+            for doc in db.pib.aggregate([
+                {"$match": {"ano": ano_pib}},
+                {"$group": {"_id": "$municipio_id", "pib": {"$sum": "$pib_total"}}},
+            ])
+        }
+
+    
+    ultimo_idhm = db.idhm.find_one(sort=[("ano", -1)])
+    idhm_por_mun = {}
+    if ultimo_idhm:
+        ano_idhm = ultimo_idhm["ano"]
+        idhm_por_mun = {
+            doc["_id"]: doc["idhm"]
+            for doc in db.idhm.aggregate([
+                {"$match": {"ano": ano_idhm}},
+                {"$group": {"_id": "$municipio_id", "idhm": {"$avg": "$idhm_geral"}}},
+            ])
+        }
+
+    
+    mun_para_uf = {
+        m["_id"]: m["uf_id"]
+        for m in db.municipios.find({}, {"_id": 1, "uf_id": 1})
+    }
+
+    pop_uf: dict[str, int] = {}
+    pib_uf: dict[str, float] = {}
+    idhm_vals_uf: dict[str, list[float]] = {}
+
+    for mun_id, uf_id in mun_para_uf.items():
+        if mun_id in pop_recente_mun and pop_recente_mun[mun_id] is not None:
+            pop_uf[uf_id] = pop_uf.get(uf_id, 0) + int(pop_recente_mun[mun_id])
+        if mun_id in pib_por_mun and pib_por_mun[mun_id] is not None:
+            pib_uf[uf_id] = pib_uf.get(uf_id, 0.0) + float(pib_por_mun[mun_id])
+        if mun_id in idhm_por_mun and idhm_por_mun[mun_id] is not None:
+            idhm_vals_uf.setdefault(uf_id, []).append(float(idhm_por_mun[mun_id]))
+
+    for est in db.estados.find({}, {"_id": 1}):
+        uf = est["_id"]
+        lista_idhm = idhm_vals_uf.get(uf, [])
+        idhm_medio = round(sum(lista_idhm) / len(lista_idhm), 3) if lista_idhm else None
+
+        db.estados.update_one(
+            {"_id": uf},
+            {
+                "$set": {
+                    "numero_municipios": contagem_mun.get(uf, 0),
+                    "populacao_total": pop_uf.get(uf, 0),
+                    "pib_total": round(pib_uf.get(uf, 0.0), 2),
+                    "idhm_medio": idhm_medio,
+                }
+            },
+        )
+
+    logger.info("Totais de estados atualizados com sucesso.")
+
 
 def extrair_populacao(periodos: str = "-14"):
     logger.info("Extraindo estimativas populacionais do IBGE...")
@@ -141,7 +226,8 @@ def executar_etl():
 
     if not pib_docs or not idhm_docs:
         raise RuntimeError("Extração de PIB ou IDHM vazia: abortando antes de apagar dados.")
-
+    
+    atualizar_totais_estados(db)
     logger.info("ETL concluído com sucesso!")
 
 
