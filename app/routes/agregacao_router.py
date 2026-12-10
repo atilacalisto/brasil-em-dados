@@ -63,119 +63,35 @@ def media_pib_por_estado(
 
 @router.get("/pib-top-municipios")
 def grafico_pib_top_municipios(
-    ano: int | None = Query(default=None),
-    limite: int = Query(default=10, ge=1, le=50),
+    db=Depends(get_database),
+    ano: int | None = Query(default=None, description="Ano de referência do PIB."),
+    limite: int = Query(default=10, ge=1, le=50, description="Quantidade de municípios (1 a 50)."),
 ):
-    db = get_database()
-    match_stage = {}
-    if ano is not None:
-        match_stage["ano"] = ano
-    else:
-        ultimo = db.pib.find_one(sort=[("ano", -1)])
-        if ultimo:
-            match_stage["ano"] = ultimo["ano"]
-
-    pipeline = [
-        {"$match": match_stage},
-        {"$sort": {"pib_total": -1}},
-        {"$limit": limite},
-        {
-            "$lookup": {
-                "from": "municipios",
-                "localField": "municipio_id",
-                "foreignField": "_id",
-                "as": "municipio",
-            }
-        },
-        {"$unwind": {"path": "$municipio", "preserveNullAndEmptyArrays": True}},
-        {
-            "$lookup": {
-                "from": "estados",
-                "localField": "municipio.uf_id",
-                "foreignField": "_id",
-                "as": "estado",
-            }
-        },
-        {"$unwind": {"path": "$estado", "preserveNullAndEmptyArrays": True}},
-        {
-            "$project": {
-                "_id": 0,
-                "municipio_id": 1,
-                "nome": "$municipio.nome",
-                "uf": "$estado.sigla",
-                "ano": 1,
-                "pib_total": 1,
-                "pib_per_capita": 1,
-            }
-        },
-    ]
-
-    dados = list(db.pib.aggregate(pipeline))
-    return {
-        "ano": match_stage.get("ano"),
-        "labels": [f"{d.get('nome', d['municipio_id'])} ({d.get('uf', '')})" for d in dados],
-        "valores_pib_total": [d["pib_total"] for d in dados],
-        "valores_pib_per_capita": [d.get("pib_per_capita") for d in dados],
-        "itens": dados,
-    }
+    buf, ano_ref = GraficoService(db).gerar_grafico_pib_top_municipios(ano=ano, limite=limite)
+    if buf is None:
+        raise HTTPException(status_code=404, detail="Nenhum dado de PIB encontrado para gerar o gráfico.")
+    filename = f"pib_top_municipios_{ano_ref or 'recente'}.png"
+    return StreamingResponse(
+        buf,
+        media_type="image/png",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 
 @router.get("/pib-por-regiao")
-def grafico_pib_por_regiao(ano: int | None = Query(default=None)):
-    db = get_database()
-    match_stage = {}
-    if ano is not None:
-        match_stage["ano"] = ano
-    else:
-        ultimo = db.pib.find_one(sort=[("ano", -1)])
-        if ultimo:
-            match_stage["ano"] = ultimo["ano"]
-
-    pipeline = [
-        {"$match": match_stage},
-        {
-            "$lookup": {
-                "from": "municipios",
-                "localField": "municipio_id",
-                "foreignField": "_id",
-                "as": "municipio",
-            }
-        },
-        {"$unwind": "$municipio"},
-        {
-            "$lookup": {
-                "from": "estados",
-                "localField": "municipio.uf_id",
-                "foreignField": "_id",
-                "as": "estado",
-            }
-        },
-        {"$unwind": "$estado"},
-        {
-            "$group": {
-                "_id": "$estado.regiao",
-                "pib_total_regiao": {"$sum": "$pib_total"},
-                "quantidade_municipios": {"$sum": 1},
-            }
-        },
-        {"$sort": {"pib_total_regiao": -1}},
-        {
-            "$project": {
-                "_id": 0,
-                "regiao": "$_id",
-                "pib_total_regiao": 1,
-                "quantidade_municipios": 1,
-            }
-        },
-    ]
-
-    dados = list(db.pib.aggregate(pipeline))
-    return {
-        "ano": match_stage.get("ano"),
-        "labels": [d["regiao"] for d in dados],
-        "valores": [round(d["pib_total_regiao"], 2) for d in dados],
-        "itens": dados,
-    }
+def grafico_pib_por_regiao(
+    db=Depends(get_database),
+    ano: int | None = Query(default=None, description="Ano de referência do PIB."),
+):
+    buf, ano_ref = GraficoService(db).gerar_grafico_pib_por_regiao(ano=ano)
+    if buf is None:
+        raise HTTPException(status_code=404, detail="Nenhum dado de PIB encontrado para gerar o gráfico.")
+    filename = f"pib_por_regiao_{ano_ref or 'recente'}.png"
+    return StreamingResponse(
+        buf,
+        media_type="image/png",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 @router.get("/municipio-completo/{codigo_ibge}")
 def get_municipio_completo(

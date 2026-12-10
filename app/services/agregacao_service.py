@@ -209,3 +209,113 @@ class AgregacaoService:
         ]
         resultado = list(self.db.municipios.aggregate(pipeline))
         return serializar_documento(resultado[0]) if resultado else None
+
+    def pib_top_municipios(self, ano: int | None = None, limite: int = 10) -> dict:
+        match_stage: dict = {}
+        if ano is not None:
+            match_stage["ano"] = validar_ano(ano)
+        else:
+            ultimo = self.pib.find_one(sort=[("ano", -1)])
+            if ultimo:
+                match_stage["ano"] = ultimo["ano"]
+
+        pipeline = [
+            {"$match": match_stage},
+            {"$sort": {"pib_total": -1}},
+            {"$limit": limite},
+            {
+                "$lookup": {
+                    "from": "municipios",
+                    "localField": "municipio_id",
+                    "foreignField": "_id",
+                    "as": "municipio",
+                }
+            },
+            {"$unwind": {"path": "$municipio", "preserveNullAndEmptyArrays": True}},
+            {
+                "$lookup": {
+                    "from": "estados",
+                    "localField": "municipio.uf_id",
+                    "foreignField": "_id",
+                    "as": "estado",
+                }
+            },
+            {"$unwind": {"path": "$estado", "preserveNullAndEmptyArrays": True}},
+            {
+                "$project": {
+                    "_id": 0,
+                    "municipio_id": 1,
+                    "nome": "$municipio.nome",
+                    "uf": "$estado.sigla",
+                    "ano": 1,
+                    "pib_total": 1,
+                    "pib_per_capita": 1,
+                }
+            },
+        ]
+
+        dados = list(self.pib.aggregate(pipeline))
+        return {
+            "ano": match_stage.get("ano"),
+            "unidade": "mil_reais",
+            "labels": [f"{d.get('nome') or d['municipio_id']} ({d.get('uf') or ''})" for d in dados],
+            "valores_pib_total": [d["pib_total"] for d in dados],
+            "valores_pib_per_capita": [d.get("pib_per_capita") for d in dados],
+            "itens": dados,
+        }
+
+    def pib_por_regiao(self, ano: int | None = None) -> dict:
+        match_stage: dict = {}
+        if ano is not None:
+            match_stage["ano"] = validar_ano(ano)
+        else:
+            ultimo = self.pib.find_one(sort=[("ano", -1)])
+            if ultimo:
+                match_stage["ano"] = ultimo["ano"]
+
+        pipeline = [
+            {"$match": match_stage},
+            {
+                "$lookup": {
+                    "from": "municipios",
+                    "localField": "municipio_id",
+                    "foreignField": "_id",
+                    "as": "municipio",
+                }
+            },
+            {"$unwind": "$municipio"},
+            {
+                "$lookup": {
+                    "from": "estados",
+                    "localField": "municipio.uf_id",
+                    "foreignField": "_id",
+                    "as": "estado",
+                }
+            },
+            {"$unwind": "$estado"},
+            {
+                "$group": {
+                    "_id": "$estado.regiao",
+                    "pib_total_regiao": {"$sum": "$pib_total"},
+                    "quantidade_municipios": {"$sum": 1},
+                }
+            },
+            {"$sort": {"pib_total_regiao": -1}},
+            {
+                "$project": {
+                    "_id": 0,
+                    "regiao": "$_id",
+                    "pib_total_regiao": {"$round": ["$pib_total_regiao", 2]},
+                    "quantidade_municipios": 1,
+                }
+            },
+        ]
+
+        dados = list(self.pib.aggregate(pipeline))
+        return {
+            "ano": match_stage.get("ano"),
+            "unidade": "mil_reais",
+            "labels": [d["regiao"] for d in dados],
+            "valores": [d["pib_total_regiao"] for d in dados],
+            "itens": dados,
+        }
