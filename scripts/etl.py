@@ -189,46 +189,48 @@ def executar_etl():
     codigos_validos = {doc["_id"] for doc in municipios}
     idhm_docs = extrair_idhm(codigos_municipios_validos=codigos_validos)
 
-    logger.info("Limpando coleções antigas para evitar duplicatas...")
-    db.estados.drop()
-    db.municipios.drop()
-    db.populacao.drop()
-    db.pib.drop()
-    db.idhm.drop()
-    
+    extractions = {
+        "estados": estados,
+        "municipios": municipios,
+        "populacao": populacao,
+        "pib": pib_docs,
+        "idhm": idhm_docs,
+    }
+    vazias = [nome for nome, itens in extractions.items() if not itens]
+    if vazias:
+        logger.error(
+            f"Extração vazia para: {', '.join(vazias)}. Abortando ETL antes de apagar dados existentes."
+        )
+        return
+
+    logger.info("Limpando documentos antigos (preservando índices)...")
+    for colecao in (db.estados, db.municipios, db.populacao, db.pib, db.idhm):
+        colecao.delete_many({})
+
     logger.info("Inserindo dados (insert_many)...")
-    
-    if estados:
-        db.estados.insert_many(estados)
-        logger.info(f"{len(estados)} estados inseridos.")
-        
-    if municipios:
-        db.municipios.insert_many(municipios)
-        logger.info(f"{len(municipios)} municípios inseridos.")
-        
-    if populacao:
-        lote_tamanho = 5000
-        for i in range(0, len(populacao), lote_tamanho):
-            db.populacao.insert_many(populacao[i:i+lote_tamanho])
-        logger.info(f"{len(populacao)} registros de população inseridos.")
 
-    if pib_docs:
-        lote_tamanho = 5000
-        for i in range(0, len(pib_docs), lote_tamanho):
-            db.pib.insert_many(pib_docs[i:i+lote_tamanho])
-        logger.info(f"{len(pib_docs)} registros de PIB inseridos.")
+    db.estados.insert_many(estados)
+    logger.info(f"{len(estados)} estados inseridos.")
 
-    if idhm_docs:
-        lote_tamanho = 5000
-        for i in range(0, len(idhm_docs), lote_tamanho):
-            db.idhm.insert_many(idhm_docs[i:i+lote_tamanho])
-        logger.info(f"{len(idhm_docs)} registros de IDHM inseridos.")
+    db.municipios.insert_many(municipios)
+    logger.info(f"{len(municipios)} municípios inseridos.")
 
-    if not pib_docs or not idhm_docs:
-        raise RuntimeError("Extração de PIB ou IDHM vazia: abortando antes de apagar dados.")
-    
+    lote_tamanho = 5000
+    for i in range(0, len(populacao), lote_tamanho):
+        db.populacao.insert_many(populacao[i : i + lote_tamanho])
+    logger.info(f"{len(populacao)} registros de população inseridos.")
+
+    for i in range(0, len(pib_docs), lote_tamanho):
+        db.pib.insert_many(pib_docs[i : i + lote_tamanho])
+    logger.info(f"{len(pib_docs)} registros de PIB inseridos.")
+
+    for i in range(0, len(idhm_docs), lote_tamanho):
+        db.idhm.insert_many(idhm_docs[i : i + lote_tamanho])
+    logger.info(f"{len(idhm_docs)} registros de IDHM inseridos.")
+
     atualizar_totais_estados(db)
     logger.info("ETL concluído com sucesso!")
+
 
 
 if __name__ == "__main__":

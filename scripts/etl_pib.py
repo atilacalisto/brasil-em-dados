@@ -15,7 +15,6 @@ VARIAVEIS_PIB = {
 
 
 def obter_anos_disponiveis_pib() -> list[str]:
-    """Consulta os períodos disponíveis na tabela SIDRA 5938 e retorna os últimos 4 anos."""
     url = "https://servicodados.ibge.gov.br/api/v3/agregados/5938/periodos"
     response = requests.get(url, timeout=30)
     response.raise_for_status()
